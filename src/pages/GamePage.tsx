@@ -13,18 +13,18 @@ import { buildRoundPool, type RoundWord } from '../lib/words'
 import { sounds } from '../lib/sounds'
 import { saveGameResult } from '../lib/saveResult'
 
-
 let nextId = 1
 
 const MAX_LIVES = 10
 const DEATH_LINE = 90
-const LANES = 6
+const LANES_DESKTOP = 6
+const LANES_MOBILE = 3
 const MIN_LANE_GAP = 16
 
-const SPEED_BASE = 0.3          // старт 0.3x
-const SPEED_STEP = 0.2          // +0.2x каждые 2 минуты
-const SPEED_STEP_INTERVAL = 120 // секунд между ускорениями
-const SPEED_MAX = 3.0           // потолок
+const SPEED_BASE = 0.3
+const SPEED_STEP = 0.2
+const SPEED_STEP_INTERVAL = 120
+const SPEED_MAX = 3.0
 
 const SPAWN_BASE = 1.4
 const SPAWN_MIN = 0.45
@@ -39,7 +39,6 @@ function comboMultiplier(combo: number): number {
   return 1
 }
 
-/** Нормализация ответа: нижний регистр, ё→е */
 function normalize(s: string): string {
   return s.trim().toLowerCase().replace(/ё/g, 'е')
 }
@@ -70,6 +69,15 @@ function GamePage() {
   const [mode, setMode] = useState<GameMode>('type-ru')
   const [category, setCategory] = useState<WordCategory | 'all'>('all')
 
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 640)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
+  const LANES = isMobile ? LANES_MOBILE : LANES_DESKTOP
+
   const spawnTimeRef = useRef<Map<number, number>>(new Map())
   const spawnTimerRef = useRef(0)
   const poolRef = useRef<RoundWord[]>([])
@@ -99,27 +107,24 @@ function GamePage() {
       accuracy: finalAccuracy,
       wordsTyped,
       wordsMissed,
-      language: mode, // сохраняем режим как "язык" забега
+      language: mode,
       category,
     })
 
     flush()
   }, [startedAt, wordsTyped, totalChars, errors, score, wordsMissed, mode, category, flush])
 
-  /** Взять следующее слово из пула (без повторов) */
   const takeNextFromPool = useCallback((): RoundWord => {
     if (poolIndexRef.current >= poolRef.current.length) {
-      // пул кончился — перемешиваем заново (новый круг)
       poolRef.current = buildRoundPool(mode, category)
       poolIndexRef.current = 0
     }
     return poolRef.current[poolIndexRef.current++]
   }, [mode, category])
 
-   useGameLoop(
+  useGameLoop(
     (delta) => {
       const elapsedSec = startedAt ? (Date.now() - startedAt) / 1000 : 0
-      // ступенчатое ускорение раз в 2 минуты
       const speedMultiplier = Math.min(
         SPEED_MAX,
         SPEED_BASE + Math.floor(elapsedSec / SPEED_STEP_INTERVAL) * SPEED_STEP
@@ -133,7 +138,7 @@ function GamePage() {
 
         for (const b of prev) {
           if (b.status !== 'falling') {
-            moved.push(b) // оставляем "typed" для анимации
+            moved.push(b)
             continue
           }
           const ny = b.y + b.speed * speedMultiplier * delta
@@ -151,7 +156,6 @@ function GamePage() {
           playSound('miss')
           setShake(true)
           setTimeout(() => setShake(false), 260)
-          // снимаем ровно 1 жизнь за кадр, независимо от числа упавших блоков
           setLives((l) => {
             const next = l - 1
             if (next <= 0) {
@@ -309,59 +313,59 @@ function GamePage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-bg text-text dark:bg-bg-dark dark:text-text-dark">
-      <header className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-surface dark:bg-surface-dark">
-        <div className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 p-2 sm:p-4 border-b border-gray-200 dark:border-gray-700 bg-surface dark:bg-surface-dark">
+        <div className="flex items-center gap-2 sm:gap-4">
           <button
             onClick={exitGame}
-            className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-sm hover:bg-bg dark:hover:bg-bg-dark transition"
+            className="px-2 sm:px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 text-xs sm:text-sm hover:bg-bg dark:hover:bg-bg-dark transition"
             title="Выйти на главную"
           >
             ← Выйти
           </button>
-          <h1 className="text-xl font-bold">Typing Game</h1>
-          <span className="px-2 py-0.5 rounded bg-bg dark:bg-bg-dark text-xs opacity-80">
-            Уровень {level}
+          <h1 className="text-sm sm:text-xl font-bold hidden sm:block">Typing Game</h1>
+          <span className="px-1.5 sm:px-2 py-0.5 rounded bg-bg dark:bg-bg-dark text-[10px] sm:text-xs opacity-80">
+            Ур. {level}
           </span>
-          <span className="px-2 py-0.5 rounded bg-accent/10 text-accent text-xs">
+          <span className="hidden sm:inline px-2 py-0.5 rounded bg-accent/10 text-accent text-xs">
             {modeHint}
           </span>
         </div>
-        <div className="flex items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 text-[11px] sm:text-sm">
           <span>❤️ {lives}</span>
           <span>🏆 {score}</span>
-          <span>📝 {wordsTyped}</span>
           <span>⏱ {wpm}</span>
-          <span>🎯 {accuracy}%</span>
+          <span className="hidden sm:inline">📝 {wordsTyped}</span>
+          <span className="hidden sm:inline">🎯 {accuracy}%</span>
           {mult > 1 && (
-            <span className="px-2 py-0.5 rounded bg-accent text-white font-semibold">
+            <span className="px-1.5 sm:px-2 py-0.5 rounded bg-accent text-white font-semibold">
               🔥 x{mult}
             </span>
           )}
-          <span title="Всего слов">🏅 {totalWords}</span>
+          <span className="hidden sm:inline" title="Всего слов">🏅 {totalWords}</span>
           <button
             onClick={() => setTheme('light')}
-            className="px-2 py-1 rounded border border-gray-300 dark:border-gray-600"
+            className="px-1.5 sm:px-2 py-1 rounded border border-gray-300 dark:border-gray-600"
           >
             ☀️
           </button>
           <button
             onClick={() => setTheme('dark')}
-            className="px-2 py-1 rounded border border-gray-300 dark:border-gray-600"
+            className="px-1.5 sm:px-2 py-1 rounded border border-gray-300 dark:border-gray-600"
           >
             🌙
           </button>
           <button
             onClick={running ? () => setRunning(false) : startGame}
-            className="px-4 py-1.5 rounded-lg bg-accent text-white font-semibold hover:bg-accent-hover transition"
+            className="px-3 sm:px-4 py-1 sm:py-1.5 rounded-lg bg-accent text-white font-semibold hover:bg-accent-hover transition"
           >
             {running ? 'Пауза' : gameOver ? 'Заново' : 'Старт'}
           </button>
         </div>
       </header>
 
-      <div className="flex-1 flex items-center justify-center p-6">
+      <div className="flex-1 flex items-center justify-center p-2 sm:p-6">
         <div
-          className={`relative w-full max-w-3xl h-[70vh] bg-surface dark:bg-surface-dark game-field-bg rounded-2xl border border-gray-200 dark:border-gray-700 shadow-xl overflow-hidden ${
+          className={`relative w-full max-w-3xl h-[60vh] sm:h-[70vh] bg-surface dark:bg-surface-dark game-field-bg rounded-xl sm:rounded-2xl border border-gray-200 dark:border-gray-700 shadow-xl overflow-hidden ${
             shake ? 'animate-shake' : ''
           }`}
         >
@@ -375,11 +379,11 @@ function GamePage() {
           </div>
 
           {!running && !gameOver && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 flex gap-2 z-10">
+            <div className="absolute top-2 sm:top-4 left-1/2 -translate-x-1/2 flex flex-col sm:flex-row gap-1.5 sm:gap-2 z-10 w-[90%] sm:w-auto">
               <select
                 value={mode}
                 onChange={(e) => setMode(e.target.value as GameMode)}
-                className="px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark text-sm"
+                className="px-2 sm:px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark text-xs sm:text-sm"
               >
                 <option value="type-ru">🇷🇺 Печатать русский</option>
                 <option value="type-en">🇬🇧 Печатать English</option>
@@ -389,7 +393,7 @@ function GamePage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as WordCategory | 'all')}
-                className="px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark text-sm"
+                className="px-2 sm:px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark text-xs sm:text-sm"
               >
                 <option value="all">Все слова</option>
                 <option value="common">Обычные</option>
@@ -411,7 +415,7 @@ function GamePage() {
           ))}
 
           {!running && !gameOver && (
-            <div className="absolute inset-0 flex items-center justify-center text-2xl opacity-60 pointer-events-none">
+            <div className="absolute inset-0 flex items-center justify-center text-lg sm:text-2xl opacity-60 pointer-events-none">
               Нажми «Старт»
             </div>
           )}

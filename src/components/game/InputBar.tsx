@@ -24,7 +24,7 @@ export function InputBar({
   }, [disabled])
 
   return (
-    <div className="w-full max-w-2xl mx-auto px-6 pb-6">
+    <div className="w-full max-w-2xl mx-auto px-3 sm:px-6 pb-4 sm:pb-6">
       <input
         ref={inputRef}
         type="text"
@@ -47,7 +47,7 @@ export function InputBar({
         autoCapitalize="off"
         spellCheck={false}
         placeholder="Печатай слово и нажми Enter..."
-        className="w-full px-4 py-3 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark font-mono text-xl outline-none focus:border-accent transition-colors disabled:opacity-50"
+        className="w-full px-3 sm:px-4 py-3 rounded-xl border-2 border-gray-300 dark:border-gray-600 bg-surface dark:bg-surface-dark font-mono text-base sm:text-xl outline-none focus:border-accent transition-colors disabled:opacity-50"
       />
     </div>
   )

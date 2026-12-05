@@ -25,6 +25,14 @@ export function LeaderboardPage() {
   const [wpmRows, setWpmRows] = useState<WpmRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [myId, setMyId] = useState<string | null>(null)
+
+  // узнаём свой id
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setMyId(session?.user?.id ?? null)
+    })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -42,7 +50,6 @@ export function LeaderboardPage() {
         if (error) setError(error.message)
         else setWordsRows(data ?? [])
       } else {
-        // лучший WPM по каждому пользователю
         const { data, error } = await supabase
           .from('game_results')
           .select('user_id, wpm, score, accuracy, created_at')
@@ -56,7 +63,6 @@ export function LeaderboardPage() {
           return
         }
 
-        // оставляем только лучший WPM на пользователя
         const best = new Map<string, WpmRow>()
         for (const r of data ?? []) {
           if (!best.has(r.user_id)) {
@@ -65,7 +71,6 @@ export function LeaderboardPage() {
         }
         const rows = Array.from(best.values()).slice(0, 50)
 
-        // подтягиваем имена
         if (rows.length > 0) {
           const ids = rows.map((r) => r.user_id)
           const { data: profiles } = await supabase
@@ -84,11 +89,14 @@ export function LeaderboardPage() {
     return () => { cancelled = true }
   }, [tab])
 
+  const myInWords = myId ? wordsRows.some((r) => r.id === myId) : false
+  const myInWpm = myId ? wpmRows.some((r) => r.user_id === myId) : false
+
   return (
-    <div className="min-h-screen bg-bg text-text dark:bg-bg-dark dark:text-text-dark p-8">
+    <div className="min-h-screen bg-bg text-text dark:bg-bg-dark dark:text-text-dark p-4 sm:p-8">
       <div className="max-w-2xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold">Таблица рекордов</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-2xl sm:text-3xl font-bold">Таблица рекордов</h1>
           <Link
             to="/"
             className="px-3 py-1 rounded-lg border border-gray-300 dark:border-gray-600 text-sm"
@@ -97,14 +105,11 @@ export function LeaderboardPage() {
           </Link>
         </div>
 
-        {/* Табы */}
         <div className="flex gap-2">
           <button
             onClick={() => setTab('words')}
             className={`px-4 py-2 rounded-lg text-sm font-semibold ${
-              tab === 'words'
-                ? 'bg-accent text-white'
-                : 'border border-gray-300 dark:border-gray-600'
+              tab === 'words' ? 'bg-accent text-white' : 'border border-gray-300 dark:border-gray-600'
             }`}
           >
             По словам
@@ -112,9 +117,7 @@ export function LeaderboardPage() {
           <button
             onClick={() => setTab('wpm')}
             className={`px-4 py-2 rounded-lg text-sm font-semibold ${
-              tab === 'wpm'
-                ? 'bg-accent text-white'
-                : 'border border-gray-300 dark:border-gray-600'
+              tab === 'wpm' ? 'bg-accent text-white' : 'border border-gray-300 dark:border-gray-600'
             }`}
           >
             По WPM
@@ -127,26 +130,39 @@ export function LeaderboardPage() {
         {/* По словам */}
         {!loading && !error && tab === 'words' && (
           <>
+            {myId && !myInWords && (
+              <div className="p-3 rounded-xl bg-accent/10 text-accent text-sm">
+                Тебя пока нет в топ-50. Сыграй ещё, чтобы подняться!
+              </div>
+            )}
             {wordsRows.length === 0 && (
               <div className="opacity-70">Пока никто не играл. Будь первым!</div>
             )}
             <div className="space-y-2">
-              {wordsRows.map((r, i) => (
-                <div
-                  key={r.id}
-                  className="flex items-center justify-between p-4 rounded-xl bg-surface dark:bg-surface-dark border border-gray-200 dark:border-gray-700"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 text-center font-bold text-lg">
-                      {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
-                    </span>
-                    <span className="font-medium">
-                      {r.username || `Игрок ${r.id.slice(0, 6)}`}
-                    </span>
+              {wordsRows.map((r, i) => {
+                const isMe = r.id === myId
+                return (
+                  <div
+                    key={r.id}
+                    className={`flex items-center justify-between p-3 sm:p-4 rounded-xl border ${
+                      isMe
+                        ? 'bg-accent/10 border-accent'
+                        : 'bg-surface dark:bg-surface-dark border-gray-200 dark:border-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 text-center font-bold text-lg shrink-0">
+                        {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
+                      </span>
+                      <span className="font-medium truncate">
+                        {r.username || `Игрок ${r.id.slice(0, 6)}`}
+                        {isMe && <span className="ml-2 text-xs opacity-70">(ты)</span>}
+                      </span>
+                    </div>
+                    <span className="font-bold shrink-0">{r.total_words} слов</span>
                   </div>
-                  <span className="font-bold">{r.total_words} слов</span>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </>
         )}
@@ -154,31 +170,44 @@ export function LeaderboardPage() {
         {/* По WPM */}
         {!loading && !error && tab === 'wpm' && (
           <>
+            {myId && !myInWpm && (
+              <div className="p-3 rounded-xl bg-accent/10 text-accent text-sm">
+                У тебя пока нет завершённых забегов. Сыграй до Game Over — и попадёшь в рейтинг!
+              </div>
+            )}
             {wpmRows.length === 0 && (
               <div className="opacity-70">Нет результатов. Сыграй забег!</div>
             )}
             <div className="space-y-2">
-              {wpmRows.map((r, i) => (
-                <div
-                  key={r.user_id}
-                  className="flex items-center justify-between p-4 rounded-xl bg-surface dark:bg-surface-dark border border-gray-200 dark:border-gray-700"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 text-center font-bold text-lg">
-                      {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
-                    </span>
-                    <span className="font-medium">
-                      {r.username || `Игрок ${r.user_id.slice(0, 6)}`}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold">{r.wpm} WPM</div>
-                    <div className="text-xs opacity-70">
-                      {r.score} очков · {r.accuracy}%
+              {wpmRows.map((r, i) => {
+                const isMe = r.user_id === myId
+                return (
+                  <div
+                    key={r.user_id}
+                    className={`flex items-center justify-between p-3 sm:p-4 rounded-xl border ${
+                      isMe
+                        ? 'bg-accent/10 border-accent'
+                        : 'bg-surface dark:bg-surface-dark border-gray-200 dark:border-gray-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 text-center font-bold text-lg shrink-0">
+                        {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`}
+                      </span>
+                      <span className="font-medium truncate">
+                        {r.username || `Игрок ${r.user_id.slice(0, 6)}`}
+                        {isMe && <span className="ml-2 text-xs opacity-70">(ты)</span>}
+                      </span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold">{r.wpm} WPM</div>
+                      <div className="text-xs opacity-70">
+                        {r.score} очков · {r.accuracy}%
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </>
         )}
