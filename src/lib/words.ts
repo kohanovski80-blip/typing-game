@@ -1,4 +1,4 @@
-import type { GameMode, WordCategory, WordPair } from '../types'
+import type { GameMode, WordCategory } from '../types'
 import { WORD_PAIRS } from '../data/words-pairs'
 
 /** Что падает и что надо печатать — зависит от режима */
